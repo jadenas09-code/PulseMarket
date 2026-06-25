@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PulseMarket — Live Stock Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080c12; --surface: #0e1420; --surface2: #141c2b; --border: #1e2a3d;
+    --accent: #00d4ff; --accent2: #7b61ff; --green: #00e5a0; --red: #ff4466;
+    --yellow: #ffbe00; --text: #e8edf5; --muted: #5a6a82; --label: #8a9bb5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Space Grotesk', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+
+  /* TICKER */
+  .ticker-wrap { background: var(--surface); border-bottom: 1px solid var(--border); overflow: hidden; padding: 8px 0; position: sticky; top: 0; z-index: 100; }
+  .ticker-track { display: flex; gap: 48px; animation: scroll-ticker 40s linear infinite; width: max-content; }
+  .ticker-wrap:hover .ticker-track { animation-play-state: paused; }
+  @keyframes scroll-ticker { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+  .ticker-item { display: flex; align-items: center; gap: 8px; font-family: 'Space Mono', monospace; font-size: 12px; white-space: nowrap; }
+  .ticker-sym { color: var(--accent); font-weight: 700; }
+  .ticker-chg.up { color: var(--green); }
+  .ticker-chg.dn { color: var(--red); }
+  .ticker-loading { color: var(--muted); font-family: 'Space Mono', monospace; font-size: 12px; padding: 0 24px; animation: blink 1.5s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* NAV */
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 18px 32px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
+  .logo { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; color: var(--accent); }
+  .logo span { color: var(--text); }
+  .nav-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .market-badge { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .pulse-dot { width: 7px; height: 7px; border-radius: 50%; animation: pulse 2s ease-in-out infinite; }
+  .pulse-dot.open { background: var(--green); }
+  .pulse-dot.closed { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+  .market-open { color: var(--green); }
+  .market-closed { color: var(--red); }
+  .nav-time { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--muted); }
+  .live-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; color: var(--green); background: rgba(0,229,160,.1); border: 1px solid rgba(0,229,160,.2); border-radius: 4px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
+  .refresh-info { font-size: 11px; color: var(--muted); }
+
+  /* HERO */
+  .hero { padding: 48px 32px 28px; max-width: 1300px; margin: 0 auto; }
+  .hero h1 { font-size: clamp(26px,4vw,50px); font-weight: 700; line-height: 1.1; letter-spacing: -1.5px; margin-bottom: 10px; }
+  .hero h1 em { font-style: normal; background: linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .hero p { color: var(--label); font-size: 15px; max-width: 520px; line-height: 1.6; }
+
+  /* CONTROLS */
+  .controls { padding: 0 32px; max-width: 1300px; margin: 0 auto 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .search-box { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; width: 280px; transition: border-color .2s; }
+  .search-box:focus-within { border-color: var(--accent); }
+  .search-box input { background: none; border: none; outline: none; color: var(--text); font-family: 'Space Grotesk', sans-serif; font-size: 14px; flex: 1; }
+  .search-box input::placeholder { color: var(--muted); }
+
+  /* SECTOR TABS */
+  .sector-tabs { padding: 0 32px; max-width: 1300px; margin: 0 auto 28px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab-btn { display: flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--label); font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; transition: all .2s; }
+  .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+  .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+
+  /* MAIN LAYOUT */
+  .main { max-width: 1300px; margin: 0 auto; padding: 0 32px 64px; display: grid; grid-template-columns: 1fr 320px; gap: 24px; }
+
+  /* STOCK GRID */
+  .stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px,1fr)); gap: 16px; }
+  .stock-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; cursor: pointer; transition: all .2s; position: relative; overflow: hidden; }
+  .stock-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg,var(--accent),var(--accent2)); opacity: 0; transition: opacity .2s; }
+  .stock-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,212,255,.08); }
+  .stock-card:hover::before { opacity: 1; }
+  .stock-card.hot::before { opacity: 1; background: linear-gradient(90deg,var(--yellow),#ff8c00); }
+  .stock-card.hot { border-color: rgba(255,190,0,.3); }
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .sym { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; }
+  .co-name { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px; }
+  .badge-hot { background: rgba(255,190,0,.15); color: var(--yellow); border: 1px solid rgba(255,190,0,.3); }
+  .price-row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .price { font-family: 'Space Mono', monospace; font-size: 22px; font-weight: 700; }
+  .change-pill { font-size: 13px; font-weight: 600; padding: 2px 7px; border-radius: 4px; }
+  .pill-up { background: rgba(0,229,160,.12); color: var(--green); }
+  .pill-dn { background: rgba(255,68,102,.12); color: var(--red); }
+  .spark-bar { display: flex; align-items: flex-end; gap: 2px; height: 32px; margin-bottom: 12px; }
+  .spark-bar span { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; }
+  .spark-up span { background: var(--green); }
+  .spark-dn span { background: var(--red); }
+  .spark-flat span { background: var(--accent); }
+  .card-thesis { font-size: 12px; color: var(--label); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .vol-label { font-size: 11px; color: var(--muted); }
+  .vol-val { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--label); }
+  .card-cta { font-size: 11px; font-weight: 600; color: var(--accent); }
+  .loading-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; min-height: 180px; display: flex; align-items: center; justify-content: center; }
+  .skeleton { background: linear-gradient(90deg,var(--surface2) 25%,var(--border) 50%,var(--surface2) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; border-radius: 4px; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+  .sk-line { height: 12px; margin-bottom: 8px; }
+
+  /* SIDEBAR */
+  .sidebar { display: flex; flex-direction: column; gap: 20px; }
+  .side-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .side-card h3 { font-size: 13px; font-weight: 700; color: var(--label); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+  .movers-list { display: flex; flex-direction: column; gap: 10px; }
+  .mover-row { display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 8px; border-radius: 6px; transition: background .15s; }
+  .mover-row:hover { background: var(--surface2); }
+  .mover-left { display: flex; align-items: center; gap: 10px; }
+  .mover-rank { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); width: 16px; }
+  .mover-sym { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; }
+  .mover-name { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .mover-chg { font-family: 'Space Mono', monospace; font-size: 13px; font-weight: 700; }
+  .clr-up { color: var(--green); }
+  .clr-dn { color: var(--red); }
+  .news-list { display: flex; flex-direction: column; gap: 12px; max-height: 500px; overflow-y: auto; }
+  .news-item { cursor: pointer; padding: 10px; border-radius: 6px; transition: background .15s; text-decoration: none; display: block; }
+  .news-item:hover { background: var(--surface2); }
+  .news-tag { font-size: 10px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .news-headline { font-size: 13px; line-height: 1.4; color: var(--text); margin-bottom: 4px; }
+  .news-time { font-size: 11px; color: var(--muted); }
+
+  /* STATUS BAR */
+  .status-bar { max-width: 1300px; margin: 0 auto 20px; padding: 0 32px; }
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--label); background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 6px 14px; }
+  .status-pill.loading { border-color: var(--accent); color: var(--accent); }
+  .status-pill.error { border-color: var(--red); color: var(--red); }
+  .status-pill.ok { border-color: var(--green); color: var(--green); }
+  .spin { display: inline-block; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* MODAL */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(5,9,15,.88); backdrop-filter: blur(6px); z-index: 200; align-items: flex-start; justify-content: center; padding: 32px 16px; overflow-y: auto; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 700px; padding: 32px; position: relative; animation: modal-in .25s ease; }
+  @keyframes modal-in { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+  .modal-close { position: absolute; top: 20px; right: 20px; background: var(--surface2); border: 1px solid var(--border); color: var(--label); border-radius: 6px; width: 32px; height: 32px; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .15s; }
+  .modal-close:hover { background: var(--border); color: var(--text); }
+  .modal-sym { font-family: 'Space Mono', monospace; font-size: 32px; font-weight: 700; }
+  .modal-name { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .modal-price-row { display: flex; align-items: baseline; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .modal-price { font-family: 'Space Mono', monospace; font-size: 40px; font-weight: 700; }
+  .modal-chg-pill { font-size: 16px; font-weight: 600; padding: 4px 10px; border-radius: 6px; }
+  .modal-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin: 24px 0; }
+  .stat-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .stat-l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .stat-v { font-family: 'Space Mono', monospace; font-size: 14px; font-weight: 700; }
+  .modal-section { margin-bottom: 20px; }
+  .modal-section h4 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .modal-section h4::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .ai-insight { background: linear-gradient(135deg,rgba(0,212,255,.06),rgba(123,97,255,.06)); border: 1px solid rgba(0,212,255,.15); border-radius: 10px; padding: 16px; font-size: 14px; line-height: 1.7; color: var(--text); min-height: 80px; }
+  .ai-label { font-size: 10px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .ai-loading { color: var(--muted); font-style: italic; font-size: 13px; }
+  .bull-bears { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .bull-box { background: rgba(0,229,160,.06); border: 1px solid rgba(0,229,160,.15); border-radius: 8px; padding: 14px; }
+  .bear-box { background: rgba(255,68,102,.06); border: 1px solid rgba(255,68,102,.15); border-radius: 8px; padding: 14px; }
+  .bb-title { font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }
+  .bull-box .bb-title { color: var(--green); }
+  .bear-box .bb-title { color: var(--red); }
+  .bb-list { list-style: none; }
+  .bb-list li { font-size: 12px; line-height: 1.5; margin-bottom: 4px; padding-left: 12px; position: relative; color: var(--label); }
+  .bb-list li::before { content: '•'; position: absolute; left: 0; }
+  .bull-box .bb-list li::before { color: var(--green); }
+  .bear-box .bb-list li::before { color: var(--red); }
+  .articles-list { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; }
+  .article-link { display: flex; align-items: flex-start; gap: 10px; padding: 12px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; text-decoration: none; transition: all .15s; }
+  .article-link:hover { border-color: var(--accent); }
+  .article-icon { font-size: 18px; flex-shrink: 0; margin-top: 2px; }
+  .article-source { font-size: 10px; color: var(--accent); font-weight: 700; text-transform: uppercase; margin-bottom: 3px; }
+  .article-title { font-size: 13px; color: var(--text); line-height: 1.4; }
+  .article-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    nav, .hero, .sector-tabs, .controls, .main, .status-bar { padding-left: 16px; padding-right: 16px; }
+    .modal-stats { grid-template-columns: repeat(2,1fr); }
+    .bull-bears { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TICKER -->
+<div class="ticker-wrap">
+  <div class="ticker-track" id="tickerTrack">
+    <span class="ticker-loading">⚡ Loading live prices…</span>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">Pulse<span>Market</span> <span class="live-badge"><span class="pulse-dot open"></span>LIVE</span></div>
+  <div class="nav-right">
+    <div class="market-badge">
+      <div class="pulse-dot open" id="marketDot"></div>
+      <span id="marketStatus" class="market-open">Checking…</span>
+    </div>
+    <div class="nav-time" id="navTime"></div>
+    <div class="refresh-info" id="refreshInfo"></div>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <h1>Live market intel,<br><em>sector by sector.</em></h1>
+  <p>Real-time prices from Finnhub. Live news. AI analysis on every stock. Auto-refreshes every 30 seconds.</p>
+</div>
+
+<!-- STATUS -->
+<div class="status-bar">
+  <span class="status-pill loading" id="statusPill"><span class="spin">⟳</span> Fetching live prices…</span>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+  <div class="search-box">
+    <span style="color:var(--muted)">🔍</span>
+    <input type="text" placeholder="Search symbol or company…" id="searchInput">
+  </div>
+</div>
+
+<!-- SECTOR TABS -->
+<div class="sector-tabs" id="sectorTabs"></div>
+
+<!-- MAIN -->
+<div class="main">
+  <div>
+    <div class="stock-grid" id="stockGrid"></div>
+  </div>
+  <aside class="sidebar">
+    <div class="side-card">
+      <h3>🔥 Top Movers Today</h3>
+      <div class="movers-list" id="moversList"><div style="color:var(--muted);font-size:12px">Loading…</div></div>
+    </div>
+    <div class="side-card">
+      <h3>📰 Live Market News</h3>
+      <div class="news-list" id="newsList"><div style="color:var(--muted);font-size:13px">Loading news…</div></div>
+    </div>
+  </aside>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">✕</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────────────────────
+const FINNHUB_KEY = 'd8umbspr01qrt65squm0d8umbspr01qrt65squmg';
+const BASE = 'https://finnhub.io/api/v1';
+
+// ── STOCK UNIVERSE ────────────────────────────────────────────────────────────
+const STOCKS = [
+  { sym:'NVDA', name:'NVIDIA Corporation', sector:'ai', hot:true,
+    thesis:'Blackwell GPU demand far exceeds supply. Data center revenue accelerating sharply.',
+    bull:['Blackwell GPU backlog extends 12+ months','Sovereign AI spending accelerating globally','CUDA ecosystem moat nearly impossible to replicate'],
+    bear:['Valuation priced for perfection','China export restrictions widening','AMD MI300X gaining enterprise traction'] },
+  { sym:'PLTR', name:'Palantir Technologies', sector:'ai', hot:true,
+    thesis:'AIP platform converting US government and commercial clients at pace Wall Street underestimated.',
+    bull:['US commercial revenue growing 55%+ YoY','AIP bootcamp model drives fast adoption','NATO expansion creates long-duration defense contracts'],
+    bear:['P/S ratio among highest in software','Revenue lumpy due to large contracts','Insider selling has picked up'] },
+  { sym:'SOUN', name:'SoundHound AI', sector:'ai', hot:true,
+    thesis:'Voice AI platform gaining automotive and restaurant verticals. Nvidia ownership validates technology.',
+    bull:['Automotive voice AI market expanding rapidly','NVIDIA stake as strategic validation','Revenue guidance raised two consecutive quarters'],
+    bear:['Still deeply unprofitable','Stiff competition from Google and Apple','Customer concentration risk'] },
+  { sym:'IONQ', name:'IonQ Inc.', sector:'ai', hot:false,
+    thesis:'Leading trapped-ion quantum computer. Government contracts validating commercial timeline.',
+    bull:['Only pure-play quantum company on major US exchanges','US Air Force and DoE contracts','Algorithmic qubit metric shows hardware advantage'],
+    bear:['Revenue still minimal — speculative play','IBM and Google competing architectures','Commercial timeline could slip years'] },
+  { sym:'MSFT', name:'Microsoft Corporation', sector:'software', hot:false,
+    thesis:'Azure AI services now 12% of cloud revenue, growing 60%+ YoY. Copilot monetization beginning.',
+    bull:['Azure AI services growing 60%+ YoY','Copilot M365 adoption accelerating','OpenAI partnership deepens moat'],
+    bear:['FTC antitrust scrutiny ongoing','Azure growth rate decelerating','High valuation vs mega-cap peers'] },
+  { sym:'CRM', name:'Salesforce Inc.', sector:'software', hot:false,
+    thesis:'Agentforce AI platform showing strong early traction. Enterprise AI agents unlocking new ARR.',
+    bull:['Agentforce in production at 1000+ companies','Data Cloud growing 25%+ YoY','Margin expansion story intact'],
+    bear:['Competition from Microsoft Dynamics intensifying','Macro slowdown pressures IT budgets','Founder turnover concerns'] },
+  { sym:'CRWD', name:'CrowdStrike Holdings', sector:'software', hot:false,
+    thesis:'Falcon platform consolidation continues. ARR surpassed $4B. AI-native security the new standard.',
+    bull:['ARR growing 33% YoY with 98%+ retention','Charlotte AI driving upsell','FedRAMP High opens $20B+ government TAM'],
+    bear:['July 2024 outage reputational overhang','Valuation remains stretched','Microsoft Security more aggressive'] },
+  { sym:'RKLB', name:'Rocket Lab USA', sector:'space', hot:true,
+    thesis:'Neutron launch vehicle on track. Electron cadence accelerating. Space Systems revenue diversifying.',
+    bull:['Neutron could capture $10B+ annual launch market','Space Systems growing 70%+ YoY','Only fully vertically integrated private launch co.'],
+    bear:['Neutron development delays possible','SpaceX competition intensifies','Still burning significant cash'] },
+  { sym:'ASTS', name:'AST SpaceMobile', sector:'space', hot:true,
+    thesis:'BlueBird satellites connecting standard smartphones to space. AT&T and Verizon deals signed.',
+    bull:['Direct-to-device only telecom market left to capture','AT&T and Verizon validate market','Regulatory approvals clearing faster than expected'],
+    bear:['Satellite manufacturing at scale unproven','SpaceX Starlink Direct-to-Cell competitor','Heavy dilution risk from future capital raises'] },
+  { sym:'LUNR', name:'Intuitive Machines', sector:'space', hot:false,
+    thesis:'NASA CLPS lunar delivery contracts. First US return to Moon surface in 50 years.',
+    bull:['Multi-year NASA contract backlog >$300M','Lunar infrastructure is multi-decade opportunity','First mover in commercial lunar economy'],
+    bear:['Mission failure risk is material','Revenue entirely dependent on NASA','Extremely small float — volatile'] },
+  { sym:'MRNA', name:'Moderna Inc.', sector:'biotech', hot:true,
+    thesis:'RSV vaccine Phase 3 success. Combo flu+COVID vaccine could redefine respiratory vaccines.',
+    bull:['RSV vaccine Phase 3 data positive in adults 60+','Combo flu+COVID could be $5B+ product','Cash runway extends through 2027+'],
+    bear:['COVID vaccine revenue collapsing YoY','Pipeline dilution risk with 40+ programs','CMC scale-up risk on new drug classes'] },
+  { sym:'RXRX', name:'Recursion Pharmaceuticals', sector:'biotech', hot:false,
+    thesis:'AI-driven drug discovery platform. Nvidia partnership and Roche collaboration validate approach.',
+    bull:['Nvidia partnership accelerates compute','Roche deal provides $150M+ milestones','AI could shorten drug timelines by years'],
+    bear:['No drug has reached market yet','Cash burn requires continued raises','Clinical trial failure risk high'] },
+  { sym:'ENPH', name:'Enphase Energy', sector:'energy', hot:false,
+    thesis:'IQ9 microinverter launching H2. Europe residential solar recovering. Battery attach rates rising.',
+    bull:['IQ9 offers 25% higher power than prior gen','European market recovery underway','Energy storage growing 40%+ YoY'],
+    bear:['US residential solar demand still soft','Interest rates hurt solar financing','SolarEdge competing on price in Europe'] },
+  { sym:'FSLR', name:'First Solar Inc.', sector:'energy', hot:false,
+    thesis:'Domestic US manufacturing benefits from IRA tax credits. Utility-scale demand robust.',
+    bull:['Only large-scale US solar panel manufacturer','IRA credits ~$0.17/W advantage','Utility-scale backlog extends into 2028'],
+    bear:['Thin film has lower efficiency ceiling','Supply chain exposure to India','Trade policy uncertainty on IRA credits'] },
+  { sym:'COIN', name:'Coinbase Global', sector:'crypto', hot:true,
+    thesis:'BTC ETF flows driving record institutional volume. Regulatory clarity unlocking new products.',
+    bull:['Spot BTC/ETH ETF custody growing fast','Base L2 capturing DeFi market share','New SEC posture enables yield products'],
+    bear:['Revenue highly correlated to crypto cycle','DOJ investigation overhang','Competition from international exchanges'] },
+  { sym:'HOOD', name:'Robinhood Markets', sector:'crypto', hot:false,
+    thesis:'Crypto and options volume driving revenue diversification. International expansion underway.',
+    bull:['Crypto trading revenue surging','Options volume growing 40%+ YoY','European expansion opens large new market'],
+    bear:['Model dependent on market volatility','PFOF regulatory risk remains','US user growth plateauing'] },
+  { sym:'AMD', name:'Advanced Micro Devices', sector:'semis', hot:false,
+    thesis:'MI300X gaining meaningful AI market share. EPYC server CPU dominance continues.',
+    bull:['MI300X at 7 of top 10 cloud providers','EPYC Turin 192-core leads perf-per-watt','ROCm software stack closing gap with CUDA'],
+    bear:['NVIDIA lock-in via CUDA ecosystem','PC market cyclical headwinds','Supply dependent on TSMC 3nm'] },
+  { sym:'AVGO', name:'Broadcom Inc.', sector:'semis', hot:false,
+    thesis:'Custom AI ASIC business for hyperscalers is massive and underappreciated. VMware on track.',
+    bull:['Custom ASIC for Google/Meta = $10B+ TAM each','VMware ARR conversion faster than expected','Dividend growing 10%+ annually'],
+    bear:['Customer concentration in hyperscalers','VMware integration execution risk','Premium valuation leaves no room for error'] },
+  { sym:'SMCI', name:'Super Micro Computer', sector:'semis', hot:false,
+    thesis:'Direct liquid cooling server racks at center of AI buildout. Accounting overhang clearing.',
+    bull:['DLC server market could be $40B+ by 2027','NVIDIA preferred hardware partner','Valuation pricing in worst-case scenario'],
+    bear:['Auditor change and SEC investigation','Margin pressure from component costs','Dell and HPE scaling AI server lines'] },
+];
+
+const SECTORS = [
+  { id:'all',      label:'All Sectors',     icon:'⚡' },
+  { id:'ai',       label:'AI & ML',          icon:'🤖' },
+  { id:'software', label:'Software',         icon:'💻' },
+  { id:'space',    label:'Space & Defense',  icon:'🚀' },
+  { id:'biotech',  label:'Biotech',          icon:'🧬' },
+  { id:'energy',   label:'Clean Energy',     icon:'☀️' },
+  { id:'crypto',   label:'Crypto & Fintech', icon:'₿' },
+  { id:'semis',    label:'Semiconductors',   icon:'🔬' },
+];
+
+// ── STATE ─────────────────────────────────────────────────────────────────────
+let liveData = {};
+let activeSector = 'all';
+let searchQ = '';
+let refreshTimer = null;
+let countdownSecs = 30;
+let countdownTimer = null;
+let loadedCount = 0;
+
+// ── FINNHUB ───────────────────────────────────────────────────────────────────
+async function fh(path) {
+  const r = await fetch(`${BASE}${path}&token=${FINNHUB_KEY}`);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+async function getQuote(sym) {
+  try {
+    const d = await fh(`/quote?symbol=${sym}`);
+    if (!d || !d.c) return null;
+    return { price:d.c, change:d.d, pct:d.dp, high:d.h, low:d.l, open:d.o, prev:d.pc };
+  } catch { return null; }
+}
+
+async function getMetrics(sym) {
+  try { const d = await fh(`/stock/metric?symbol=${sym}&metric=all`); return d?.metric||{}; }
+  catch { return {}; }
+}
+
+async function getCompanyNews(sym) {
+  try {
+    const to = today();
+    const from = daysAgo(7);
+    const d = await fh(`/company-news?symbol=${sym}&from=${from}&to=${to}`);
+    return Array.isArray(d) ? d.slice(0,6) : [];
+  } catch { return []; }
+}
+
+async function getMarketNews() {
+  try { const d = await fh('/news?category=general'); return Array.isArray(d) ? d.slice(0,8) : []; }
+  catch { return []; }
+}
+
+function today() { return new Date().toISOString().slice(0,10); }
+function daysAgo(n) { return new Date(Date.now()-n*86400000).toISOString().slice(0,10); }
+
+// ── CLOCK ─────────────────────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  document.getElementById('navTime').textContent =
+    now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
+  const et = new Date(now.toLocaleString('en-US',{timeZone:'America/New_York'}));
+  const h=et.getHours(), m=et.getMinutes(), day=et.getDay();
+  const open = day>=1&&day<=5&&(h>9||(h===9&&m>=30))&&h<16;
+  document.getElementById('marketDot').className = `pulse-dot ${open?'open':'closed'}`;
+  const st = document.getElementById('marketStatus');
+  st.textContent = open ? 'Markets Open' : (day===0||day===6?'Weekend':'After Hours');
+  st.className = open ? 'market-open' : 'market-closed';
+}
+setInterval(updateClock,1000); updateClock();
+
+// ── COUNTDOWN ─────────────────────────────────────────────────────────────────
+function startCountdown() {
+  clearInterval(countdownTimer);
+  countdownSecs = 30;
+  const el = document.getElementById('refreshInfo');
+  el.textContent = 'Refreshing in 30s';
+  countdownTimer = setInterval(()=>{
+    countdownSecs--;
+    el.textContent = countdownSecs > 0 ? `Refreshing in ${countdownSecs}s` : 'Refreshing…';
+    if (countdownSecs <= 0) clearInterval(countdownTimer);
+  }, 1000);
+}
+
+// ── STATUS PILL ───────────────────────────────────────────────────────────────
+function setStatus(type, msg) {
+  const el = document.getElementById('statusPill');
+  el.className = `status-pill ${type}`;
+  const icons = { loading:'<span class="spin">⟳</span>', ok:'✓', error:'⚠' };
+  el.innerHTML = `${icons[type]||''} ${msg}`;
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+async function init() {
+  renderSectors();
+  renderSkeletons();
+  await fetchAllQuotes();
+  renderGrid();
+  renderMovers();
+  loadSidebarNews();
+  startCountdown();
+  refreshTimer = setInterval(async ()=>{
+    setStatus('loading','Refreshing live prices…');
+    await fetchAllQuotes();
+    renderGrid();
+    renderMovers();
+    renderTicker();
+    startCountdown();
+  }, 30000);
+}
+
+async function fetchAllQuotes() {
+  loadedCount = 0;
+  setStatus('loading', `Loading prices… (0/${STOCKS.length})`);
+  for (let i=0; i<STOCKS.length; i++) {
+    const q = await getQuote(STOCKS[i].sym);
+    if (q) { liveData[STOCKS[i].sym] = q; loadedCount++; }
+    setStatus('loading', `Loading prices… (${i+1}/${STOCKS.length})`);
+    if (i < STOCKS.length-1) await sleep(120); // respect rate limit ~60/min
+  }
+  renderTicker();
+  if (loadedCount > 0) {
+    setStatus('ok', `Live data loaded — ${loadedCount} stocks • Updates every 30s`);
+  } else {
+    setStatus('error', 'Could not load prices. Check internet connection and try refreshing.');
+  }
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ── TICKER ────────────────────────────────────────────────────────────────────
+function renderTicker() {
+  const track = document.getElementById('tickerTrack');
+  const html = STOCKS.map(s=>{
+    const d = liveData[s.sym]; if (!d) return '';
+    const up = d.change>=0;
+    return `<div class="ticker-item">
+      <span class="ticker-sym">${s.sym}</span>
+      <span style="color:var(--text)">$${d.price.toFixed(2)}</span>
+      <span class="ticker-chg ${up?'up':'dn'}">${up?'+':''}${d.pct.toFixed(2)}%</span>
+    </div>`;
+  }).filter(Boolean).join('');
+  if (html) track.innerHTML = html+html;
+}
+
+// ── SECTORS ───────────────────────────────────────────────────────────────────
+function renderSectors() {
+  const wrap = document.getElementById('sectorTabs');
+  wrap.innerHTML = SECTORS.map(s=>
+    `<button class="tab-btn ${activeSector===s.id?'active':''}" data-id="${s.id}">${s.icon} ${s.label}</button>`
+  ).join('');
+  wrap.querySelectorAll('.tab-btn').forEach(btn=>{
+    btn.addEventListener('click',()=>{ activeSector=btn.dataset.id; renderSectors(); renderGrid(); });
+  });
+}
+
+// ── SKELETONS ─────────────────────────────────────────────────────────────────
+function renderSkeletons() {
+  document.getElementById('stockGrid').innerHTML = Array(12).fill(`
+    <div class="loading-card"><div style="width:100%">
+      <div class="skeleton sk-line" style="width:35%"></div>
+      <div class="skeleton sk-line" style="width:60%;margin-top:12px"></div>
+      <div class="skeleton sk-line" style="width:45%;margin-top:4px"></div>
+    </div></div>`).join('');
+}
+
+// ── GRID ──────────────────────────────────────────────────────────────────────
+function renderGrid() {
+  const grid = document.getElementById('stockGrid');
+  let list = activeSector==='all' ? STOCKS : STOCKS.filter(s=>s.sector===activeSector);
+  if (searchQ) list = list.filter(s=>s.sym.toLowerCase().includes(searchQ)||s.name.toLowerCase().includes(searchQ));
+  if (!list.length) { grid.innerHTML=`<div style="color:var(--muted);padding:24px;grid-column:1/-1">No stocks found.</div>`; return; }
+
+  grid.innerHTML = list.map(s=>{
+    const d = liveData[s.sym];
+    if (!d) return `<div class="loading-card"><span style="color:var(--muted);font-size:12px">${s.sym} — loading…</span></div>`;
+    const up = d.change>=0;
+    const sc = up?'spark-up':(d.pct<-2?'spark-dn':'spark-flat');
+    const bars = Array.from({length:13},(_,i)=>`<span style="height:${Math.round(((i+1)/13)*32)}px;opacity:${(0.3+(i/13)*0.7).toFixed(2)}"></span>`).join('');
+    const sec = SECTORS.find(x=>x.id===s.sector);
+    return `<div class="stock-card ${s.hot?'hot':''}" data-sym="${s.sym}">
+      <div class="card-header">
+        <div>
+          <div class="sym">${s.sym} <span style="font-size:10px;font-family:'Space Grotesk',sans-serif;font-weight:400;color:var(--muted)">${sec?.icon||''}</span></div>
+          <div class="co-name">${s.name}</div>
+        </div>
+        ${s.hot?'<span class="badge badge-hot">🔥 HOT</span>':''}
+      </div>
+      <div class="price-row">
+        <span class="price" style="color:${up?'var(--text)':'var(--red)'}">$${d.price.toFixed(2)}</span>
+        <span class="change-pill ${up?'pill-up':'pill-dn'}">${up?'+':''}${d.pct.toFixed(2)}%</span>
+      </div>
+      <div class="spark-bar ${sc}">${bars}</div>
+      <div class="card-thesis">${s.thesis}</div>
+      <div class="card-footer">
+        <div>
+          <div class="vol-label">Prev Close</div>
+          <div class="vol-val">$${d.prev?.toFixed(2)||'—'}</div>
+        </div>
+        <span class="card-cta">Deep Dive →</span>
+      </div>
+    </div>`;
+  }).join('');
+  grid.querySelectorAll('.stock-card').forEach(c=>c.addEventListener('click',()=>openModal(c.dataset.sym)));
+}
+
+// ── MOVERS ────────────────────────────────────────────────────────────────────
+function renderMovers() {
+  const withData = STOCKS.filter(s=>liveData[s.sym]);
+  const sorted = [...withData].sort((a,b)=>Math.abs(liveData[b.sym].pct)-Math.abs(liveData[a.sym].pct)).slice(0,6);
+  const list = document.getElementById('moversList');
+  if (!sorted.length) { list.innerHTML='<div style="color:var(--muted);font-size:12px">Loading…</div>'; return; }
+  list.innerHTML = sorted.map((s,i)=>{
+    const d=liveData[s.sym], up=d.change>=0;
+    return `<div class="mover-row" data-sym="${s.sym}">
+      <div class="mover-left">
+        <span class="mover-rank">${i+1}</span>
+        <div><div class="mover-sym">${s.sym}</div><div class="mover-name">${s.name.split(' ').slice(0,2).join(' ')}</div></div>
+      </div>
+      <span class="mover-chg ${up?'clr-up':'clr-dn'}">${up?'+':''}${d.pct.toFixed(2)}%</span>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.mover-row').forEach(r=>r.addEventListener('click',()=>openModal(r.dataset.sym)));
+}
+
+// ── SIDEBAR NEWS ──────────────────────────────────────────────────────────────
+async function loadSidebarNews() {
+  const nl = document.getElementById('newsList');
+  const items = await getMarketNews();
+  if (!items.length) { nl.innerHTML='<div style="color:var(--muted);font-size:12px">No news available right now.</div>'; return; }
+  nl.innerHTML = items.map(n=>`
+    <a class="news-item" href="${n.url}" target="_blank" rel="noopener">
+      <div class="news-tag">${n.source||'News'}</div>
+      <div class="news-headline">${n.headline}</div>
+      <div class="news-time">${timeAgo(n.datetime*1000)}</div>
+    </a>`).join('');
+}
+
+// ── MODAL ─────────────────────────────────────────────────────────────────────
+async function openModal(sym) {
+  const s = STOCKS.find(x=>x.sym===sym); if (!s) return;
+  const d = liveData[sym]||{};
+  const up = (d.change||0)>=0;
+  const sec = SECTORS.find(x=>x.id===s.sector);
+  document.getElementById('modalOverlay').classList.add('open');
+
+  document.getElementById('modalContent').innerHTML = `
+    <div style="margin-bottom:24px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+        <div><div class="modal-sym">${sym}</div><div class="modal-name">${s.name}</div></div>
+        <span style="font-size:12px;color:var(--muted);padding-top:8px">${sec?.icon} ${sec?.label}</span>
+      </div>
+      <div class="modal-price-row">
+        <span class="modal-price" style="color:${up?'var(--text)':'var(--red)'}">$${d.price?.toFixed(2)||'—'}</span>
+        <span class="modal-chg-pill ${up?'pill-up':'pill-dn'}">${up?'+':''}${d.change?.toFixed(2)||'0'} (${up?'+':''}${d.pct?.toFixed(2)||'0'}%)</span>
+      </div>
+    </div>
+    <div class="modal-stats">
+      <div class="stat-box"><div class="stat-l">Open</div><div class="stat-v">$${d.open?.toFixed(2)||'—'}</div></div>
+      <div class="stat-box"><div class="stat-l">Day High</div><div class="stat-v" style="color:var(--green)">$${d.high?.toFixed(2)||'—'}</div></div>
+      <div class="stat-box"><div class="stat-l">Day Low</div><div class="stat-v" style="color:var(--red)">$${d.low?.toFixed(2)||'—'}</div></div>
+      <div class="stat-box"><div class="stat-l">Prev Close</div><div class="stat-v">$${d.prev?.toFixed(2)||'—'}</div></div>
+      <div class="stat-box"><div class="stat-l">Market Cap</div><div class="stat-v" id="mktcapVal" style="color:var(--muted);font-size:11px">Loading…</div></div>
+      <div class="stat-box"><div class="stat-l">52W High</div><div class="stat-v" id="w52Val" style="color:var(--muted);font-size:11px">Loading…</div></div>
+    </div>
+    <div class="modal-section">
+      <h4>✨ AI Investment Thesis</h4>
+      <div class="ai-insight">
+        <div class="ai-label">🤖 PulseAI Analysis</div>
+        <div id="aiText"><span class="ai-loading">Generating live analysis…</span></div>
+      </div>
+    </div>
+    <div class="modal-section">
+      <h4>Bull vs Bear</h4>
+      <div class="bull-bears">
+        <div class="bull-box"><div class="bb-title">🟢 Bull Case</div><ul class="bb-list">${s.bull.map(b=>`<li>${b}</li>`).join('')}</ul></div>
+        <div class="bear-box"><div class="bb-title">🔴 Bear Case</div><ul class="bb-list">${s.bear.map(b=>`<li>${b}</li>`).join('')}</ul></div>
+      </div>
+    </div>
+    <div class="modal-section">
+      <h4>📰 Live Company News</h4>
+      <div class="articles-list" id="modalNews"><div style="color:var(--muted);font-size:13px">Fetching latest news…</div></div>
+    </div>`;
+
+  // Load all modal data in parallel
+  Promise.all([
+    getMetrics(sym).then(m=>{
+      const mc=document.getElementById('mktcapVal');
+      const w52=document.getElementById('w52Val');
+      if(mc) mc.innerHTML=`<span style="color:var(--text);font-size:14px">${m['marketCapitalization']?fmtCap(m['marketCapitalization']):'—'}</span>`;
+      if(w52) w52.innerHTML=`<span style="color:var(--text);font-size:14px">${m['52WeekHigh']?'$'+m['52WeekHigh'].toFixed(2):'—'}</span>`;
+    }),
+    getCompanyNews(sym).then(news=>{
+      const el=document.getElementById('modalNews'); if(!el) return;
+      if(!news.length){el.innerHTML='<div style="color:var(--muted);font-size:12px">No recent news found.</div>';return;}
+      el.innerHTML=news.map(n=>`
+        <a class="article-link" href="${n.url}" target="_blank" rel="noopener">
+          <span class="article-icon">📰</span>
+          <div><div class="article-source">${n.source}</div><div class="article-title">${n.headline}</div><div class="article-meta">${timeAgo(n.datetime*1000)}</div></div>
+        </a>`).join('');
+    }),
+    fetchAI(s,d),
+  ]);
+}
+
+async function fetchAI(s,d) {
+  const el = document.getElementById('aiText'); if(!el) return;
+  const pct = d.pct?`${d.pct>0?'+':''}${d.pct.toFixed(2)}%`:'flat';
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1000,
+        messages:[{role:'user',content:`You are a sharp equity analyst. In 3-4 sentences explain what's driving ${s.sym} (${s.name}) right now. Today's price: $${d.price?.toFixed(2)||'N/A'}, move: ${pct}. Thesis: "${s.thesis}". Cover: biggest catalyst, a near-term catalyst to watch, and one key risk. Be specific and data-driven.`}]
+      })
+    });
+    const data = await res.json();
+    if(el) el.textContent = data.content?.map(b=>b.text||'').join('')||'Analysis unavailable.';
+  } catch { if(el) el.textContent='AI analysis temporarily unavailable.'; }
+}
+
+// ── MODAL CONTROLS ────────────────────────────────────────────────────────────
+document.getElementById('modalClose').addEventListener('click',()=>document.getElementById('modalOverlay').classList.remove('open'));
+document.getElementById('modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')document.getElementById('modalOverlay').classList.remove('open');});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('modalOverlay').classList.remove('open');});
+document.getElementById('searchInput').addEventListener('input',e=>{searchQ=e.target.value.toLowerCase().trim();renderGrid();});
+
+// ── UTILS ─────────────────────────────────────────────────────────────────────
+function fmtCap(v) {
+  if(v>=1e6) return '$'+(v/1e6).toFixed(2)+'T';
+  if(v>=1e3) return '$'+(v/1e3).toFixed(1)+'B';
+  return '$'+v.toFixed(0)+'M';
+}
+function timeAgo(ts) {
+  const m=Math.floor((Date.now()-ts)/60000);
+  if(m<1) return 'just now';
+  if(m<60) return `${m}m ago`;
+  const h=Math.floor(m/60);
+  if(h<24) return `${h}h ago`;
+  return `${Math.floor(h/24)}d ago`;
+}
+
+// ── GO ────────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
